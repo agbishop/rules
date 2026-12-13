@@ -354,3 +354,40 @@ func TestInSetBadLeftDebugErr(t *testing.T) {
 		})
 	}
 }
+
+// TestIntSetCraftedList builds an int set from values that all shared one
+// slot under the old unseeded hash (v = i * K^-1 mod 2^64 for its multiplier
+// K). With the seeded hash they must spread out: no long run of occupied
+// slots, so building and looking up stay linear.
+func TestIntSetCraftedList(t *testing.T) {
+	t.Parallel()
+	const k = 0x9E3779B97F4A7C15
+	inv := uint64(k) // Newton iteration for k^-1 mod 2^64
+	for i := 0; i < 5; i++ {
+		inv *= 2 - k*inv
+	}
+	var ints []int
+	for i := uint64(1); len(ints) < 20000; i++ {
+		if v := i * inv; v <= math.MaxInt64 {
+			ints = append(ints, int(v))
+		}
+	}
+	s := newIntSet(ints)
+	run, longest := 0, 0
+	for _, e := range s.tab {
+		if e == 0 {
+			run = 0
+			continue
+		}
+		run++
+		longest = max(longest, run)
+	}
+	if longest > 200 {
+		t.Fatalf("longest run of occupied slots is %d, want at most 200", longest)
+	}
+	for _, v := range ints {
+		if !s.has(v) {
+			t.Fatalf("has(%d) = false", v)
+		}
+	}
+}

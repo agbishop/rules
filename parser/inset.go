@@ -135,8 +135,13 @@ func (s *sourceText) ascii(t antlr.Token) (string, bool) {
 	return s.text, s.isASCII
 }
 
+// intSeed seeds the int hash, for the same reason as setSeed: without it a
+// crafted list can put every value in one slot and make building quadratic.
+var intSeed = maphash.Bytes(setSeed, nil)
+
 // intSet is a hash index over a long []int, which the node keeps anyway.
-// Slots come from Fibonacci hashing (multiply by 2^64/phi, keep the top bits).
+// Slots are the top bits of the seeded value run through fmix64, the
+// MurmurHash3 finalizer (a bijection that mixes every input bit).
 // Callers must ensure len(ints) < math.MaxUint32.
 type intSet struct {
 	ints  []int
@@ -145,7 +150,13 @@ type intSet struct {
 }
 
 func (s *intSet) slot(v int) uint64 {
-	return (uint64(v) * 0x9E3779B97F4A7C15) >> s.shift
+	x := uint64(v) ^ intSeed
+	x ^= x >> 33
+	x *= 0xff51afd7ed558ccd
+	x ^= x >> 33
+	x *= 0xc4ceb9fe1a85ec53
+	x ^= x >> 33
+	return x >> s.shift
 }
 
 func (s *intSet) has(v int) bool {
